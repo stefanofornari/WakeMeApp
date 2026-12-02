@@ -10,8 +10,11 @@ public final class ScheduledNotification {
     private final MeetingNotification notification;
     private final LocalDateTime triggerTime;
     private final ScheduledFuture<?> future;
+    private final boolean join;
 
-    ScheduledNotification(MeetingNotification notification, LocalDateTime triggerTime, ScheduledFuture<?> future) {
+    ScheduledNotification(MeetingNotification notification, LocalDateTime triggerTime, ScheduledFuture<?> future,
+                          boolean join) {
+        this.join = join;
         this.notification = notification;
         this.triggerTime = triggerTime;
         this.future = future;
@@ -24,6 +27,11 @@ public final class ScheduledNotification {
     /** When the notification is due: the meeting start minus the lead time. */
     public LocalDateTime triggerTime() {
         return triggerTime;
+    }
+
+    /** Whether this joins the meeting at its start instead of showing a notification. */
+    public boolean isJoin() {
+        return join;
     }
 
     public boolean isCancelled() {

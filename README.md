@@ -11,16 +11,19 @@ dismiss it. It is for people who miss meetings because a small notification went
 ## What you can do
 
 * **See a meeting coming**: the reminder opens 5 minutes before the start, on every screen, always on top.
-  It shows the title, the time, how long the meeting lasts, who organises it and how long is left before the
-  reminder closes by itself (90 seconds).
+  It shows the title, the time, how long the meeting lasts, who organises it and a progress bar, under the
+  countdown, that drains towards the start of the meeting. The reminder stays up until you act on it.
 * **Join in one click**: *Join Meeting* opens the Teams (or other online meeting) link. If the browser cannot
   be opened, the link is copied to the clipboard and a message tells you so.
 * **Snooze**: 1 minute, 5 minutes, 10 minutes or until the meeting starts, up to 3 times per meeting.
+* **Join when it starts**: in the *Snooze* menu, closes the reminder and opens the meeting link by itself at the
+  start time, with no further reminder. It is not a snooze (not counted, still offered after 3 snoozes) and is
+  forgotten if the app quits.
 * **Dismiss**: *Dismiss* closes the reminder for good for that occurrence of the meeting. A small
   "Dismissed. Undo?" message stays for 5 seconds and brings the reminder back if you click *Undo*. A dismissed
   meeting stays dismissed after a restart; the next occurrence of a recurring meeting is notified as usual,
   and so is a meeting that was moved.
-* **Close without deciding**: *Esc*, a click on the background, or waiting 90 seconds closes the reminder
+* **Close without deciding**: *Esc* or a click on the background closes the reminder
   without dismissing the meeting (a snoozed meeting still comes back).
 * **Calendar rules**: meetings you accepted, tentatively accepted or organise are notified; declined,
   unanswered and all-day events are not. A meeting that is cancelled or moved is followed at the next poll.
@@ -97,8 +100,7 @@ applies at once, also to the meetings already scheduled. **Check the calendar ev
 independent: the meetings are read ahead, so a 1-minute lead time works with a 5-minute poll interval. The window the
 calendar is read with grows to poll interval + lead time when `--window` is shorter. A **sound** plays with every reminder (once, at the chosen volume, 80 % by default; chosen in the dialog: Chime, Pop, Ping, Bell, None (Silent) or a custom WAV/AIFF file picked with *Custom file…*, a file that is not audio is refused; the **play button** next to the list plays the selection without saving; if the custom file goes missing the chime plays and the dialog warns; reminders less than a second apart share it; dismissing or snoozing stops it; if it cannot be played the system beep is used and the log says why).
  **Test Notification** shows a test meeting ("Test Meeting", starting in 5 minutes, joining
-`https://example.com`) exactly like a real reminder, with countdown, join, snooze and dismiss; it closes by itself
-after 10 seconds without interaction, works whatever the other settings are, saves nothing and leaves the dialog open. A Microsoft Graph address also needs a client id and a tenant (`--client-id`, `--tenant`; the
+`https://example.com`) exactly like a real reminder, with countdown, join, snooze and dismiss; it stays up until closed, works whatever the other settings are, saves nothing and leaves the dialog open. A Microsoft Graph address also needs a client id and a tenant (`--client-id`, `--tenant`; the
 dialog will ask for them in a later version).
 
 ### The first time: signing in

@@ -6,7 +6,6 @@
 <?import javafx.scene.control.ProgressBar?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Priority?>
-<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.shape.Rectangle?>
@@ -28,10 +27,14 @@
 
         <!-- Status pill -->
         <HBox alignment="CENTER_LEFT">
-            <HBox styleClass="overlay-pill" alignment="CENTER_LEFT" spacing="10">
-                <Rectangle fx:id="statusDot" styleClass="overlay-dot" width="8" height="8" />
-                <Label fx:id="countdownLabel" text="Meeting starting soon" styleClass="overlay-pill-text" />
-            </HBox>
+            <!-- fixed width: the digits of the countdown do not all have the same width and the box must not flicker -->
+            <VBox styleClass="overlay-pill" spacing="8" minWidth="300" prefWidth="300" maxWidth="300">
+                <ProgressBar fx:id="countdownBar" styleClass="overlay-countdown-bar" maxWidth="Infinity" progress="1.0" />
+                <HBox alignment="CENTER_LEFT" spacing="10">
+                    <Rectangle fx:id="statusDot" styleClass="overlay-dot" width="8" height="8" />
+                    <Label fx:id="countdownLabel" text="Meeting starting soon" styleClass="overlay-pill-text" />
+                </HBox>
+            </VBox>
         </HBox>
 
         <!-- Meeting data -->
@@ -72,16 +75,6 @@
             <Button fx:id="dismissButton" text="Dismiss" styleClass="overlay-button-secondary" onAction="#handleDismiss" />
         </HBox>
 
-        <!-- Auto-close timer and current time -->
         <Label fx:id="toastLabel" styleClass="overlay-toast" visible="false" managed="false" wrapText="true" />
-
-        <VBox spacing="10">
-            <ProgressBar fx:id="autoCloseBar" styleClass="overlay-auto-close-bar" maxWidth="Infinity" progress="1.0" />
-            <HBox alignment="CENTER_LEFT">
-                <Label fx:id="autoCloseLabel" text="Closes automatically in 0:00" styleClass="overlay-footnote" />
-                <Region HBox.hgrow="ALWAYS" />
-                <Label fx:id="clockLabel" text="00:00" styleClass="overlay-footnote" />
-            </HBox>
-        </VBox>
     </VBox>
 </StackPane>

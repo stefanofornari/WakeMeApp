@@ -179,13 +179,8 @@
     -fx-cursor: default;
 }
 
-/* Auto-close timer */
-.overlay-footnote {
-    -fx-font-size: 13px;
-    -fx-text-fill: #A3ACC2;
-}
-
-.overlay-auto-close-bar {
+/* Countdown bar, inside the status pill */
+.overlay-countdown-bar {
     -fx-pref-height: 4;
     -fx-min-height: 4;
     -fx-max-height: 4;
@@ -193,18 +188,25 @@
     -fx-background-color: transparent;
 }
 
-.overlay-auto-close-bar > .track {
+.overlay-countdown-bar > .track {
     -fx-background-color: #1C2440;
     -fx-background-radius: 0;
     -fx-background-insets: 0;
 }
 
-.overlay-auto-close-bar > .bar {
-    -fx-background-color: #8A94B5;
+.overlay-countdown-bar > .bar {
+    -fx-background-color: #C6FF3D;
     -fx-background-radius: 0;
     -fx-background-insets: 0;
     -fx-padding: 2;
 }
+
+/* The bar has the colour of the countdown text */
+.overlay-countdown-bar.overlay-state-green > .bar { -fx-background-color: #C6FF3D; }
+.overlay-countdown-bar.overlay-state-yellow > .bar { -fx-background-color: #FFC53D; }
+.overlay-countdown-bar.overlay-state-red > .bar { -fx-background-color: #FF5C5C; }
+.overlay-countdown-bar.overlay-state-started > .bar { -fx-background-color: #FF5C5C; }
+.overlay-countdown-bar.overlay-state-started.overlay-flash > .bar { -fx-background-color: white; }
 
 /* Snooze menu: flat dark popup matching the card (popups inherit the scene stylesheet) */
 .overlay-snooze-menu {

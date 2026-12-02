@@ -35,6 +35,8 @@
 | notify/US-000010 | Dismiss Action | DONE |
 | notify/US-000022 | Command-Line Trigger for Meeting Notification | DONE |
 | notify/US-000033 | Show the Full Help on Invalid Command-Line Arguments | DONE |
+| notify/US-000061 | Join When the Meeting Starts | DONE |
+| notify/US-000062 | Keep a Pending Join Consistent with the Meeting | DONE |
 
 ## scheduler
 | ID | Title | Status |

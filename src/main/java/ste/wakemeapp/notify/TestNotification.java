@@ -1,7 +1,6 @@
 package ste.wakemeapp.notify;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import ste.wakemeapp.scheduler.NotificationScheduler;
 
@@ -12,9 +11,6 @@ import ste.wakemeapp.scheduler.NotificationScheduler;
  * switch of the notifications. Use on the JavaFX Application Thread.
  */
 public final class TestNotification {
-
-    /** How long the overlay stays up without interaction. */
-    static final Duration AUTO_CLOSE = Duration.ofSeconds(10);
 
     static final String JOIN_URL = "https://example.com";
 
@@ -32,7 +28,6 @@ public final class TestNotification {
         // a snooze fires again through the same overlay
         scheduler = new NotificationScheduler(NotificationScheduler.onFxThread(this::show));
         manager = new OverlayManager(scheduler);
-        manager.setAutoClose(AUTO_CLOSE);
     }
 
     /** The meeting: "Test Meeting", starting in 5 minutes, with a harmless join link, not from a calendar. */

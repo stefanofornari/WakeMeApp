@@ -18,7 +18,7 @@ global lead-time configuration.
         description
 * **Notification Engine**
   - [ ] Full-screen overlay window (always-on-top, semi-transparent background)
-  - [ ] Countdown timer to meeting start
+  - [ ] Countdown timer to meeting start, with a progress bar in the same box; the overlay stays up until the user acts (no auto-close, no clock)
   - [ ] One-click "Join" button opening Teams meeting URL
   - [ ] Configurable sound notification (bundled WAV + system fallback)
   - [ ] Snooze options: 1 min, 5 min, 10 min, "Until meeting starts"
@@ -40,6 +40,7 @@ global lead-time configuration.
 ## Detailed Scopes
 * Calendar synchronisation (polling policy, eligibility, scheduler reconciliation, ICS feed): `calendar/scope.md`
 * Logging (levels, rolled log file in the platform directory, `--debug`): `logging/scope.md`
+* Notification (overlay, countdown, join, snooze, join when it starts, dismiss, sound): `notify/scope.md`
 * Configuration (Preferences storage, the settings dialog and how it opens, where the calendar link is kept, `--print-config`, inspection docs): `settings/scope.md`
 
 ## Out-of-Scope / Future Enhancements

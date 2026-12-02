@@ -10,6 +10,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
@@ -19,7 +20,6 @@ import javafx.util.Duration;
 
 import java.net.URL;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ResourceBundle;
 
@@ -28,7 +28,6 @@ public class OverlayController implements Initializable {
     private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(OverlayController.class.getName());
 
     private static final DateTimeFormatter HOUR_MINUTE = DateTimeFormatter.ofPattern("HH:mm");
-    private static final DateTimeFormatter HOUR_MINUTE_SECOND = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     /** Shown in place of the end time when the calendar did not provide one. */
     static final String END_TIME_PLACEHOLDER = "--:--";
@@ -70,13 +69,7 @@ public class OverlayController implements Initializable {
     private Button dismissButton;
 
     @FXML
-    private ProgressBar autoCloseBar;
-
-    @FXML
-    private Label autoCloseLabel;
-
-    @FXML
-    private Label clockLabel;
+    private ProgressBar countdownBar;
 
     @FXML
     private Label snoozeStatusLabel;
@@ -104,15 +97,21 @@ public class OverlayController implements Initializable {
     /** The real meeting start (not the snooze end); the countdown runs towards it. */
     private LocalDateTime meetingStart;
 
+    /** The time left to the meeting when the overlay was shown: the full length of the progress bar. */
+    private java.time.Duration totalWait = java.time.Duration.ZERO;
+
     private OverlayWindow overlayWindow;
     private FadeTransition pulse;
-    private Timeline clock;
+    private Timeline ticker;
     private Timeline flash;
     private JoinMeeting joinMeeting = new JoinMeeting(JoinMeeting::openInBrowser, OverlayController::copyToClipboard);
     private boolean closeOnJoin = true;
     private javafx.animation.PauseTransition toastTimer;
 
     private ContextMenu snoozeMenu;
+    private final java.util.List<MenuItem> snoozeItems = new java.util.ArrayList<>();
+    private SeparatorMenuItem joinAtStartSeparator;
+    private MenuItem joinAtStartItem;
     private java.util.function.IntConsumer onSnoozeSelected;
 
     @Override
@@ -125,11 +124,10 @@ public class OverlayController implements Initializable {
         pulse.setCycleCount(Animation.INDEFINITE);
         pulse.play();
 
-        // The clock runs on its own timer so it keeps ticking whatever the auto-close timer does
-        refreshClock();
-        clock = new Timeline(new KeyFrame(Duration.seconds(1), e -> refreshClock()));
-        clock.setCycleCount(Animation.INDEFINITE);
-        clock.play();
+        refreshCountdown();
+        ticker = new Timeline(new KeyFrame(Duration.seconds(1), e -> refreshCountdown()));
+        ticker.setCycleCount(Animation.INDEFINITE);
+        ticker.play();
 
         // Once the meeting has started the countdown flashes (red/white) until the overlay goes
         flash = new Timeline(new KeyFrame(Duration.millis(500), e -> toggleFlash()));
@@ -155,7 +153,17 @@ public class OverlayController implements Initializable {
         MenuItem itemUntilMeeting = new MenuItem("Until meeting starts");
         itemUntilMeeting.setOnAction(e -> handleSnoozeSelection(-1)); // -1 means "until meeting starts"
 
-        snoozeMenu.getItems().addAll(item1Min, item5Min, item10Min, itemUntilMeeting);
+        snoozeItems.addAll(java.util.List.of(item1Min, item5Min, item10Min, itemUntilMeeting));
+        joinAtStartSeparator = new SeparatorMenuItem();
+        joinAtStartItem = new MenuItem("Join when it starts");
+        joinAtStartItem.setOnAction(e -> {
+            if (overlayWindow != null) {
+                overlayWindow.joinAtStart();
+            }
+        });
+
+        snoozeMenu.getItems().addAll(snoozeItems);
+        snoozeMenu.getItems().addAll(joinAtStartSeparator, joinAtStartItem);
 
         // Show menu when snooze button is clicked
         snoozeButton.setOnAction(e -> {
@@ -171,17 +179,13 @@ public class OverlayController implements Initializable {
         }
     }
 
-    private void refreshClock() {
-        clockLabel.setText(HOUR_MINUTE_SECOND.format(LocalTime.now()));
-        refreshCountdown();
-    }
-
     /** Based on the system clock rather than accumulated ticks, so it does not drift. */
     private void refreshCountdown() {
         if (meetingStart != null) {
             java.time.Duration remaining = java.time.Duration.between(LocalDateTime.now(), meetingStart);
             countdownLabel.setText(countdownText(remaining));
             applyState(countdownState(remaining));
+            countdownBar.setProgress(countdownProgress(remaining, totalWait));
         }
     }
 
@@ -189,9 +193,11 @@ public class OverlayController implements Initializable {
         for (CountdownState other : CountdownState.values()) {
             countdownLabel.getStyleClass().remove(other.styleClass);
             statusDot.getStyleClass().remove(other.styleClass);
+            countdownBar.getStyleClass().remove(other.styleClass);
         }
         countdownLabel.getStyleClass().add(state.styleClass);
         statusDot.getStyleClass().add(state.styleClass);
+        countdownBar.getStyleClass().add(state.styleClass);
 
         if (state == CountdownState.STARTED) {
             if (flash.getStatus() != Animation.Status.RUNNING) {
@@ -201,15 +207,18 @@ public class OverlayController implements Initializable {
             flash.stop();
             countdownLabel.getStyleClass().remove(FLASH_STYLE_CLASS);
             statusDot.getStyleClass().remove(FLASH_STYLE_CLASS);
+            countdownBar.getStyleClass().remove(FLASH_STYLE_CLASS);
         }
     }
 
     private void toggleFlash() {
         if (countdownLabel.getStyleClass().remove(FLASH_STYLE_CLASS)) {
             statusDot.getStyleClass().remove(FLASH_STYLE_CLASS);
+            countdownBar.getStyleClass().remove(FLASH_STYLE_CLASS);
         } else {
             countdownLabel.getStyleClass().add(FLASH_STYLE_CLASS);
             statusDot.getStyleClass().add(FLASH_STYLE_CLASS);
+            countdownBar.getStyleClass().add(FLASH_STYLE_CLASS);
         }
     }
 
@@ -225,6 +234,14 @@ public class OverlayController implements Initializable {
         return seconds >= 60 ? CountdownState.SOON : CountdownState.IMMINENT;
     }
 
+    /** 1.0 when the overlay was shown, draining to 0.0 at the start of the meeting. */
+    static double countdownProgress(java.time.Duration remaining, java.time.Duration total) {
+        if (total.isZero() || total.isNegative()) {
+            return 0.0;
+        }
+        return Math.max(0.0, Math.min(1.0, (double) remaining.toMillis() / total.toMillis()));
+    }
+
     static String countdownText(java.time.Duration remaining) {
         long seconds = (remaining.toMillis() + 999) / 1000;
         if (seconds <= 0) {
@@ -236,7 +253,7 @@ public class OverlayController implements Initializable {
     /** Stops the endless animations; called once the overlay is gone so nothing keeps running. */
     void stopAnimations() {
         pulse.stop();
-        clock.stop();
+        ticker.stop();
         flash.stop();
     }
 
@@ -254,6 +271,7 @@ public class OverlayController implements Initializable {
         // After a snooze startTime is the re-notification time: always show the real meeting time
         meetingStart = notification.originalStartTime() != null
             ? notification.originalStartTime() : notification.startTime();
+        totalWait = java.time.Duration.between(LocalDateTime.now(), meetingStart);
         timeLabel.setText(
             HOUR_MINUTE.format(meetingStart) + " – "
             + (end != null ? HOUR_MINUTE.format(end) : END_TIME_PLACEHOLDER)
@@ -277,12 +295,12 @@ public class OverlayController implements Initializable {
         hideToast();
 
         // Update snooze status
-        updateSnoozeStatus(notification);
+        updateSnoozeStatus(notification, canJoin);
 
         refreshCountdown();
     }
 
-    private void updateSnoozeStatus(MeetingNotification notification) {
+    private void updateSnoozeStatus(MeetingNotification notification, boolean canJoin) {
         if (notification.snoozeCount() > 0) {
             snoozeStatusLabel.setText(notification.snoozeStatusText());
             snoozeStatusLabel.setVisible(true);
@@ -292,25 +310,15 @@ public class OverlayController implements Initializable {
             snoozeStatusLabel.setManaged(false);
         }
 
-        // Disable snooze button if max snoozes reached
+        // "Join when it starts" is not a snooze: it stays available when the snoozes are used up
         boolean canSnooze = notification.canSnooze();
-        snoozeButton.setDisable(!canSnooze);
-        snoozeButton.setVisible(canSnooze);
-        snoozeButton.setManaged(canSnooze);
-    }
-
-    /**
-     * Refreshes the auto-close countdown.
-     *
-     * @param remaining time left before the overlay closes by itself
-     * @param total     the full auto-close period, used to size the progress bar
-     */
-    public void updateTimers(java.time.Duration remaining, java.time.Duration total) {
-        long seconds = Math.max(0, (remaining.toMillis() + 999) / 1000);
-        autoCloseLabel.setText(String.format("Closes automatically in %d:%02d", seconds / 60, seconds % 60));
-        autoCloseBar.setProgress(
-            total.isZero() ? 0.0 : Math.max(0.0, Math.min(1.0, (double) remaining.toMillis() / total.toMillis()))
-        );
+        snoozeItems.forEach(item -> item.setVisible(canSnooze));
+        joinAtStartSeparator.setVisible(canSnooze && canJoin);
+        joinAtStartItem.setVisible(canJoin);
+        boolean menuNotEmpty = canSnooze || canJoin;
+        snoozeButton.setDisable(!menuNotEmpty);
+        snoozeButton.setVisible(menuNotEmpty);
+        snoozeButton.setManaged(menuNotEmpty);
     }
 
     private static String formatDuration(java.time.Duration duration) {
@@ -358,7 +366,7 @@ public class OverlayController implements Initializable {
         this.closeOnJoin = closeOnJoin;
     }
 
-    private static void copyToClipboard(String text) {
+    static void copyToClipboard(String text) {
         javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
         content.putString(text);
         javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
@@ -437,16 +445,8 @@ public class OverlayController implements Initializable {
         return dismissButton;
     }
 
-    public ProgressBar getAutoCloseBar() {
-        return autoCloseBar;
-    }
-
-    public Label getAutoCloseLabel() {
-        return autoCloseLabel;
-    }
-
-    public Label getClockLabel() {
-        return clockLabel;
+    public ProgressBar getCountdownBar() {
+        return countdownBar;
     }
 
     public Label getSnoozeStatusLabel() {

@@ -202,4 +202,66 @@ class NotificationSchedulerTest {
         then(latch.await(800, TimeUnit.MILLISECONDS)).isFalse();
         then(fired).isEmpty();
     }
+
+    private MeetingNotification meetingWithEvent(String eventId, Duration startsIn) {
+        LocalDateTime start = LocalDateTime.now().plus(startsIn);
+        return new MeetingNotification("Standup", start, "https://example.com/join", null, null, null,
+            0, 3, start, eventId);
+    }
+
+    @Test
+    void should_run_the_join_instead_of_the_callback_at_its_time() throws Exception {
+        CountDownLatch joined = new CountDownLatch(1);
+        scheduler = schedulerWith(Duration.ofMinutes(5), new CountDownLatch(1));
+
+        ScheduledNotification scheduled = scheduler.scheduleJoin(
+            meeting("Standup", Duration.ofMillis(300)), n -> joined.countDown());
+
+        then(scheduled.isJoin()).isTrue();
+        then(joined.await(3, TimeUnit.SECONDS)).isTrue();
+        then(fired).isEmpty();
+    }
+
+    @Test
+    void should_cancel_a_pending_join_with_the_rest_of_the_event_and_say_so() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger joins = new java.util.concurrent.atomic.AtomicInteger();
+        scheduler = schedulerWith(Duration.ofMinutes(5), new CountDownLatch(1));
+        ScheduledNotification join = scheduler.scheduleJoin(
+            meetingWithEvent("standup", Duration.ofMillis(500)), n -> joins.incrementAndGet());
+        ScheduledNotification other = scheduler.scheduleJoin(
+            meetingWithEvent("review", Duration.ofMillis(500)), n -> joins.incrementAndGet());
+        java.util.logging.Logger logger = java.util.logging.Logger.getLogger(NotificationScheduler.class.getName());
+        List<String> messages = new CopyOnWriteArrayList<>();
+        java.util.logging.Handler handler = new java.util.logging.Handler() {
+            @Override public void publish(java.util.logging.LogRecord r) {
+                if (r.getLevel() == java.util.logging.Level.INFO) { messages.add(r.getMessage()); }
+            }
+            @Override public void flush() { }
+            @Override public void close() { }
+        };
+        logger.addHandler(handler);
+        try {
+            scheduler.cancelAll("standup");
+        } finally {
+            logger.removeHandler(handler);
+        }
+        Thread.sleep(1200);
+
+        then(join.isCancelled()).isTrue();
+        then(other.isCancelled()).isFalse();
+        then(joins.get()).isEqualTo(1);   // only the other event's
+        then(messages).anyMatch(m -> m.contains("Standup") && m.contains("join") && m.contains("cancelled"));
+    }
+
+    @Test
+    void should_not_join_after_the_scheduler_is_closed() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger joins = new java.util.concurrent.atomic.AtomicInteger();
+        scheduler = schedulerWith(Duration.ofMinutes(5), new CountDownLatch(1));
+        scheduler.scheduleJoin(meeting("Standup", Duration.ofMillis(500)), n -> joins.incrementAndGet());
+
+        scheduler.close();
+        Thread.sleep(1000);
+
+        then(joins.get()).isZero();
+    }
 }

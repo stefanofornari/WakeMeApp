@@ -24,7 +24,9 @@ public final class OverlayManager {
     private java.util.function.Consumer<MeetingNotification> onDismissUndone;
     private java.time.Duration undoTime = java.time.Duration.ofSeconds(5);
     private DismissToast undoToast;
-    private java.time.Duration autoClose;   // null: the overlay's own default
+    /** The join waiting for the start of each meeting; one per meeting. */
+    private final java.util.Map<String, ScheduledNotification> pendingJoins = new java.util.concurrent.ConcurrentHashMap<>();
+    private JoinMeeting joinMeeting = new JoinMeeting(JoinMeeting::openInBrowser, OverlayController::copyToClipboard);
 
     public OverlayManager() {
         // Default constructor for backward compatibility
@@ -32,11 +34,6 @@ public final class OverlayManager {
 
     public OverlayManager(NotificationScheduler scheduler) {
         this.scheduler = scheduler;
-    }
-
-    /** How long the overlays shown from now on stay up before closing by themselves (the default if never set). */
-    public void setAutoClose(java.time.Duration autoClose) {
-        this.autoClose = autoClose;
     }
 
     public void setScheduler(NotificationScheduler scheduler) {
@@ -83,9 +80,6 @@ public final class OverlayManager {
         // Create overlay for each screen
         for (Screen screen : Screen.getScreens()) {
             OverlayWindow overlay = new OverlayWindow();
-            if (autoClose != null) {
-                overlay.setAutoClose(autoClose);
-            }
             overlay.setNotification(notification);
             configureForScreen(overlay, screen);
             overlay.getStage().setOnHidden(e -> overlays.remove(overlay));
@@ -93,6 +87,7 @@ public final class OverlayManager {
             // Set up snooze handler
             overlay.setOnSnooze(minutes -> handleSnooze(notification, minutes));
             overlay.setOnDismiss(() -> handleDismiss(notification));
+            overlay.setOnJoinAtStart(() -> handleJoinAtStart(notification));
             
             overlays.add(overlay);
             overlay.show();
@@ -100,6 +95,7 @@ public final class OverlayManager {
     }
 
     private void handleDismiss(MeetingNotification notification) {
+        cancelPendingJoin(notification, "cancelled by the dismissal");
         if (onDismissed != null) {
             onDismissed.accept(notification);
         }
@@ -116,10 +112,54 @@ public final class OverlayManager {
         undoToast.show();
     }
 
+    /** For tests: how the link is opened and copied. */
+    void setJoinMeeting(JoinMeeting joinMeeting) {
+        this.joinMeeting = joinMeeting;
+    }
+
+    /** Joins the meeting at its real start time (at once if that has passed), without showing the overlay. */
+    private void handleJoinAtStart(MeetingNotification notification) {
+        if (scheduler == null || !JoinMeeting.canJoin(notification.joinUrl())) {
+            return;
+        }
+        LocalDateTime joinAt = notification.originalStartTime();
+        LOG.info(() -> "Meeting \"" + notification.title() + "\" will be joined at "
+            + java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").format(joinAt));
+
+        cancelPendingJoin(notification, "replaced");
+
+        // the snooze count is left alone: this is not a snooze
+        MeetingNotification join = new MeetingNotification(notification.title(), joinAt, notification.joinUrl(),
+            notification.organizer(), notification.description(), notification.endTime(),
+            notification.snoozeCount(), notification.maxSnoozes(), joinAt, notification.eventId());
+        pendingJoins.put(joinKey(notification), scheduler.scheduleJoin(join, NotificationScheduler.onFxThread(this::joinNow)));
+    }
+
+    private static String joinKey(MeetingNotification notification) {
+        return notification.eventId() != null
+            ? notification.eventId() : notification.title() + "@" + notification.originalStartTime();
+    }
+
+    private void cancelPendingJoin(MeetingNotification notification, String reason) {
+        ScheduledNotification pending = pendingJoins.remove(joinKey(notification));
+        if (pending != null && !pending.isCancelled()) {
+            pending.cancel();
+            LOG.info(() -> "Pending join of \"" + notification.title() + "\" " + reason);
+        }
+    }
+
+    private void joinNow(MeetingNotification notification) {
+        pendingJoins.remove(joinKey(notification));
+        LOG.info(() -> "Joining \"" + notification.title() + "\" now that it started");
+        joinMeeting.join(notification.joinUrl());
+    }
+
     private void handleSnooze(MeetingNotification notification, int minutes) {
         if (scheduler == null) {
             return; // No scheduler configured, can't reschedule
         }
+
+        cancelPendingJoin(notification, "replaced by a snooze");
 
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime snoozeUntil;

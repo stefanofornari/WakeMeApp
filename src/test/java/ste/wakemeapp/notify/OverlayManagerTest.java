@@ -200,6 +200,147 @@ class OverlayManagerTest {
         }
     }
 
+    private static MeetingNotification meetingWithLink(LocalDateTime start, LocalDateTime originalStart, int snoozes) {
+        return new MeetingNotification("Standup", start, "https://teams.example.com/join", null, null, null,
+            snoozes, 3, originalStart, "standup-1");
+    }
+
+    /** A scheduler whose clock runs 59 s ahead, so what is due in a minute is due in about a second. */
+    private static NotificationScheduler schedulerAhead(java.util.function.Consumer<MeetingNotification> onTrigger) {
+        return new NotificationScheduler(onTrigger, NotificationScheduler.DEFAULT_LEAD_TIME,
+            Clock.offset(Clock.systemDefaultZone(), java.time.Duration.ofSeconds(59)));
+    }
+
+    /** Meeting in 3 minutes, scheduler 177 s ahead: the join is due in about 3 seconds. */
+    private static NotificationScheduler schedulerDueInAbout3Seconds(java.util.function.Consumer<MeetingNotification> onTrigger) {
+        return new NotificationScheduler(onTrigger, NotificationScheduler.DEFAULT_LEAD_TIME,
+            Clock.offset(Clock.systemDefaultZone(), java.time.Duration.ofSeconds(177)));
+    }
+
+    @Test
+    void should_join_silently_at_the_real_start_time_when_join_when_it_starts_is_chosen(FxRobot robot) throws Exception {
+        java.util.List<java.net.URI> opened = new java.util.concurrent.CopyOnWriteArrayList<>();
+        CountDownLatch joined = new CountDownLatch(1);
+        java.util.List<MeetingNotification> shown = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try (NotificationScheduler scheduler = schedulerAhead(shown::add)) {
+            OverlayManager withScheduler = new OverlayManager(scheduler);
+            withScheduler.setJoinMeeting(new JoinMeeting(uri -> { opened.add(uri); joined.countDown(); }, text -> { }));
+            // snoozed once: the real start (in a minute) is not the start of this showing
+            LocalDateTime start = LocalDateTime.now().plusMinutes(1);
+            robot.interact(() -> withScheduler.showNotification(
+                meetingWithLink(LocalDateTime.now().plusSeconds(10), start, 1)));
+
+            robot.interact(() -> withScheduler.getOverlays().get(0).joinAtStart());
+            robot.sleep(500);   // the fade-out
+            then(opened).isEmpty();
+            then(withScheduler.getOverlayCount()).isZero();
+
+            then(joined.await(5, TimeUnit.SECONDS)).as("the meeting was joined").isTrue();
+            then(opened).containsExactly(java.net.URI.create("https://teams.example.com/join"));
+            robot.sleep(300);
+            then(withScheduler.getOverlayCount()).as("no overlay at the start").isZero();
+            then(shown).as("no notification is shown again").isEmpty();
+        }
+    }
+
+    @Test
+    void should_join_at_once_when_the_meeting_has_already_started(FxRobot robot) throws Exception {
+        CountDownLatch joined = new CountDownLatch(1);
+        try (NotificationScheduler scheduler = new NotificationScheduler(n -> { })) {
+            OverlayManager withScheduler = new OverlayManager(scheduler);
+            withScheduler.setJoinMeeting(new JoinMeeting(uri -> joined.countDown(), text -> { }));
+            LocalDateTime start = LocalDateTime.now().minusSeconds(30);
+            robot.interact(() -> withScheduler.showNotification(meetingWithLink(start, start, 0)));
+
+            robot.interact(() -> withScheduler.getOverlays().get(0).joinAtStart());
+
+            then(joined.await(3, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    void should_copy_the_link_when_the_browser_cannot_be_opened_at_the_start(FxRobot robot) throws Exception {
+        CountDownLatch copied = new CountDownLatch(1);
+        AtomicReference<String> clipboard = new AtomicReference<>();
+        try (NotificationScheduler scheduler = new NotificationScheduler(n -> { })) {
+            OverlayManager withScheduler = new OverlayManager(scheduler);
+            withScheduler.setJoinMeeting(new JoinMeeting(
+                uri -> { throw new IllegalStateException("no browser"); },
+                text -> { clipboard.set(text); copied.countDown(); }));
+            LocalDateTime start = LocalDateTime.now().minusSeconds(1);
+            robot.interact(() -> withScheduler.showNotification(meetingWithLink(start, start, 0)));
+
+            robot.interact(() -> withScheduler.getOverlays().get(0).joinAtStart());
+
+            then(copied.await(3, TimeUnit.SECONDS)).isTrue();
+            then(clipboard.get()).isEqualTo("https://teams.example.com/join");
+        }
+    }
+
+    private static MeetingNotification standupStartingIn(java.time.Duration in) {
+        LocalDateTime start = LocalDateTime.now().plus(in);
+        return meetingWithLink(start, start, 0);
+    }
+
+    @Test
+    void should_join_once_when_join_when_it_starts_is_chosen_twice(FxRobot robot) throws Exception {
+        java.util.concurrent.atomic.AtomicInteger opened = new java.util.concurrent.atomic.AtomicInteger();
+        try (NotificationScheduler scheduler = schedulerAhead(n -> { })) {
+            OverlayManager withScheduler = new OverlayManager(scheduler);
+            withScheduler.setJoinMeeting(new JoinMeeting(uri -> opened.incrementAndGet(), text -> { }));
+            MeetingNotification meeting = standupStartingIn(java.time.Duration.ofMinutes(1));
+
+            robot.interact(() -> withScheduler.showNotification(meeting));
+            robot.interact(() -> withScheduler.getOverlays().get(0).joinAtStart());
+            robot.sleep(500);
+            robot.interact(() -> withScheduler.showNotification(meeting));
+            robot.interact(() -> withScheduler.getOverlays().get(0).joinAtStart());
+            robot.sleep(3000);
+
+            then(opened.get()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void should_not_join_when_the_meeting_is_snoozed_after_join_when_it_starts(FxRobot robot) throws Exception {
+        java.util.concurrent.atomic.AtomicInteger opened = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.List<MeetingNotification> shown = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try (NotificationScheduler scheduler = schedulerDueInAbout3Seconds(shown::add)) {
+            OverlayManager withScheduler = new OverlayManager(scheduler);
+            withScheduler.setJoinMeeting(new JoinMeeting(uri -> opened.incrementAndGet(), text -> { }));
+            MeetingNotification meeting = standupStartingIn(java.time.Duration.ofMinutes(3));
+
+            robot.interact(() -> withScheduler.showNotification(meeting));
+            robot.interact(() -> withScheduler.getOverlays().get(0).joinAtStart());
+            robot.sleep(500);
+            robot.interact(() -> withScheduler.showNotification(meeting));
+            robot.interact(() -> withScheduler.getOverlays().get(0).snooze(5));
+            robot.sleep(4500);
+
+            then(opened.get()).isZero();
+            then(shown).isEmpty();   // the 5 minute snooze is not due yet
+        }
+    }
+
+    @Test
+    void should_not_join_a_meeting_dismissed_from_the_overlay(FxRobot robot) throws Exception {
+        java.util.concurrent.atomic.AtomicInteger opened = new java.util.concurrent.atomic.AtomicInteger();
+        try (NotificationScheduler scheduler = schedulerDueInAbout3Seconds(n -> { })) {
+            OverlayManager withScheduler = new OverlayManager(scheduler);
+            withScheduler.setJoinMeeting(new JoinMeeting(uri -> opened.incrementAndGet(), text -> { }));
+            MeetingNotification meeting = standupStartingIn(java.time.Duration.ofMinutes(3));
+
+            robot.interact(() -> withScheduler.showNotification(meeting));
+            robot.interact(() -> withScheduler.getOverlays().get(0).joinAtStart());
+            robot.sleep(500);
+            robot.interact(() -> withScheduler.showNotification(meeting));
+            robot.interact(() -> withScheduler.getOverlays().get(0).dismiss());
+            robot.sleep(4500);
+
+            then(opened.get()).isZero();
+        }
+    }
+
     private static MeetingNotification standup() {
         return new MeetingNotification("Standup", LocalDateTime.now().plusMinutes(5), null, null, null, null,
             0, 3, LocalDateTime.now().plusMinutes(5), "standup-1");
@@ -254,19 +395,5 @@ class OverlayManagerTest {
     @Test
     void should_use_five_seconds_for_the_undo_offer_by_default() {
         then(manager.getUndoTime()).isEqualTo(java.time.Duration.ofSeconds(5));
-    }
-
-    @Test
-    void should_close_the_overlays_after_the_auto_close_period_when_one_is_set(FxRobot robot) {
-        manager.setAutoClose(java.time.Duration.ofSeconds(1));
-        MeetingNotification notification = new MeetingNotification(
-            "Test Meeting", java.time.LocalDateTime.now().plusMinutes(5), "https://example.com");
-
-        robot.interact(() -> manager.showNotification(notification));
-        then(manager.getOverlayCount()).isGreaterThanOrEqualTo(1);
-
-        robot.sleep(3000);
-
-        then(manager.getOverlayCount()).isZero();
     }
 }

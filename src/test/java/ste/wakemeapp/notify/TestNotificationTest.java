@@ -1,7 +1,6 @@
 package ste.wakemeapp.notify;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -42,18 +41,6 @@ class TestNotificationTest {
         robot.interact(test::show);
 
         then(test.manager().getOverlayCount()).isGreaterThanOrEqualTo(1);
-    }
-
-    @Test
-    void should_close_by_itself_after_10_seconds_without_interaction(FxRobot robot) {
-        then(TestNotification.AUTO_CLOSE).isEqualTo(Duration.ofSeconds(10));
-        test.manager().setAutoClose(Duration.ofSeconds(1));   // not to wait 10 seconds
-        robot.interact(test::show);
-        then(test.manager().getOverlayCount()).isGreaterThanOrEqualTo(1);
-
-        robot.sleep(3000);
-
-        then(test.manager().getOverlayCount()).isZero();
     }
 
     @Test

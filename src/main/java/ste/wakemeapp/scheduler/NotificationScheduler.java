@@ -65,7 +65,7 @@ public final class NotificationScheduler implements AutoCloseable {
         return register(new ScheduledNotification(
             notification,
             triggerTime,
-            executor.schedule(() -> fire(notification), delayMillis, TimeUnit.MILLISECONDS)
+            executor.schedule(() -> fire(notification, onTrigger), delayMillis, TimeUnit.MILLISECONDS), false
         ));
     }
 
@@ -80,7 +80,23 @@ public final class NotificationScheduler implements AutoCloseable {
         return register(new ScheduledNotification(
             notification,
             triggerTime,
-            executor.schedule(() -> fire(notification), delayMillis, TimeUnit.MILLISECONDS)
+            executor.schedule(() -> fire(notification, onTrigger), delayMillis, TimeUnit.MILLISECONDS), false
+        ));
+    }
+
+    /**
+     * Registers the joining of a meeting: {@code join} runs, instead of the scheduler's callback, at the
+     * {@code startTime} of the notification (at once if that has passed). It is cancelled with the other
+     * pending work of the same event.
+     */
+    public ScheduledNotification scheduleJoin(MeetingNotification notification, Consumer<MeetingNotification> join) {
+        LocalDateTime triggerTime = notification.startTime();
+        long delayMillis = Math.max(0, Duration.between(LocalDateTime.now(clock), triggerTime).toMillis());
+
+        return register(new ScheduledNotification(
+            notification,
+            triggerTime,
+            executor.schedule(() -> fire(notification, join), delayMillis, TimeUnit.MILLISECONDS), true
         ));
     }
 
@@ -91,7 +107,12 @@ public final class NotificationScheduler implements AutoCloseable {
     public void cancelAll(String eventId) {
         List<ScheduledNotification> pending = pendingByEvent.remove(eventId);
         if (pending != null) {
-            pending.forEach(ScheduledNotification::cancel);
+            pending.forEach(scheduled -> {
+                if (scheduled.isJoin() && !scheduled.isDone()) {
+                    LOG.info(() -> "Pending join of \"" + scheduled.notification().title() + "\" cancelled");
+                }
+                scheduled.cancel();
+            });
         }
     }
 
@@ -114,9 +135,9 @@ public final class NotificationScheduler implements AutoCloseable {
         executor.shutdownNow();
     }
 
-    private void fire(MeetingNotification notification) {
+    private void fire(MeetingNotification notification, Consumer<MeetingNotification> action) {
         try {
-            onTrigger.accept(notification);
+            action.accept(notification);
         } catch (RuntimeException e) {
             // an exception must not escape: it would be swallowed with the task's future
             LOG.log(Level.SEVERE, e, () -> "Notification handler failed for '" + notification.title() + "'");

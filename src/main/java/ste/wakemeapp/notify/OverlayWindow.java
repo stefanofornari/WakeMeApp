@@ -24,11 +24,9 @@ public final class OverlayWindow {
     private final FadeTransition fadeOut;
     private final OverlayController controller;
     private MeetingNotification notification;
-    private javafx.animation.Timeline countdownTimeline;
-    private java.time.Duration autoClose = java.time.Duration.ofSeconds(90);
-    private java.time.Instant startedAt;
     private IntConsumer onSnooze;
     private Runnable onDismiss;
+    private Runnable onJoinAtStart;
 
     public OverlayWindow() {
         this.stage = createStage();
@@ -109,47 +107,12 @@ public final class OverlayWindow {
     public void setNotification(MeetingNotification notification) {
         this.notification = notification;
         controller.setNotification(notification);
-        startCountdown();
     }
 
     public MeetingNotification getNotification() {
         return notification;
     }
 
-    /**
-     * Sets how long the overlay stays up before closing by itself.
-     * Takes effect for the next {@link #setNotification(MeetingNotification)}.
-     */
-    public void setAutoClose(java.time.Duration autoClose) {
-        this.autoClose = autoClose;
-    }
-
-    private void startCountdown() {
-        if (notification == null) return;
-
-        if (countdownTimeline != null) {
-            countdownTimeline.stop();
-        }
-
-        startedAt = java.time.Instant.now();
-        tick();
-
-        countdownTimeline = new javafx.animation.Timeline(
-            new javafx.animation.KeyFrame(Duration.seconds(1), e -> tick())
-        );
-        countdownTimeline.setCycleCount(javafx.animation.Animation.INDEFINITE);
-        countdownTimeline.play();
-    }
-
-    /** Based on the system clock rather than accumulated ticks, so it does not drift. */
-    private void tick() {
-        java.time.Duration remaining = autoClose.minus(java.time.Duration.between(startedAt, java.time.Instant.now()));
-        controller.updateTimers(remaining, autoClose);
-        if (remaining.isZero() || remaining.isNegative()) {
-            LOG.info(() -> "Notification \"" + notification.title() + "\" closed automatically");
-            hide();
-        }
-    }
 
     /**
      * Registers a listener called when the user snoozes the notification.
@@ -167,6 +130,19 @@ public final class OverlayWindow {
     public void snooze(int minutes) {
         if (onSnooze != null) {
             onSnooze.accept(minutes);
+        }
+        hide();
+    }
+
+    /** Registers a listener called when the user chooses to join the meeting when it starts. */
+    public void setOnJoinAtStart(Runnable onJoinAtStart) {
+        this.onJoinAtStart = onJoinAtStart;
+    }
+
+    /** Closes the overlay on behalf of the user and tells the join listener, if any. The meeting is not dismissed. */
+    public void joinAtStart() {
+        if (onJoinAtStart != null) {
+            onJoinAtStart.run();
         }
         hide();
     }
@@ -213,9 +189,6 @@ public final class OverlayWindow {
     }
 
     public void hide() {
-        if (countdownTimeline != null) {
-            countdownTimeline.stop();
-        }
         fadeOut.playFromStart();
     }
 

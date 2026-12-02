@@ -631,4 +631,69 @@ class CalendarPollerTest {
 
         then(poller.scheduled()).hasSize(1);
     }
+
+    // --- a pending "join when it starts" follows the meeting (notify/US-000062)
+
+    private ScheduledNotification pendingJoinOf(CalendarEvent event) {
+        return scheduler.scheduleJoin(notificationOf(event), n -> { });
+    }
+
+    @Test
+    void should_cancel_the_pending_join_of_a_meeting_that_disappears_from_the_calendar() {
+        InMemoryCalendarSource source = new InMemoryCalendarSource();
+        CalendarEvent standup = event("standup", LocalDateTime.now().plusMinutes(10));
+        source.add(standup);
+        pollerOn(source, Clock.systemDefaultZone()).pollOnce();
+        ScheduledNotification join = pendingJoinOf(standup);
+
+        source.remove("standup");
+        poller.pollOnce();
+
+        then(join.isCancelled()).isTrue();
+    }
+
+    @Test
+    void should_cancel_the_pending_join_of_a_moved_meeting() {
+        InMemoryCalendarSource source = new InMemoryCalendarSource();
+        CalendarEvent standup = event("standup", LocalDateTime.now().plusMinutes(10));
+        source.add(standup);
+        pollerOn(source, Clock.systemDefaultZone()).pollOnce();
+        ScheduledNotification join = pendingJoinOf(standup);
+
+        source.add(event("standup", standup.start().plusMinutes(2)));
+        poller.pollOnce();
+
+        then(join.isCancelled()).isTrue();
+        then(poller.scheduled()).hasSize(1);   // notified again for the new time
+        then(poller.scheduled().get(0).notification().originalStartTime()).isEqualTo(standup.start().plusMinutes(2));
+    }
+
+    @Test
+    void should_cancel_the_pending_join_of_a_dismissed_meeting_and_not_bring_it_back_with_undo() {
+        InMemoryCalendarSource source = new InMemoryCalendarSource();
+        CalendarEvent standup = event("standup", LocalDateTime.now().plusMinutes(10));
+        source.add(standup);
+        poller = new CalendarPoller(source, scheduler, POLL_INTERVAL, WINDOW, Clock.systemDefaultZone(), new DismissedMeetings());
+        poller.pollOnce();
+        ScheduledNotification join = pendingJoinOf(standup);
+
+        poller.dismiss(notificationOf(standup));
+        poller.undoDismiss(notificationOf(standup));
+        poller.pollOnce();
+
+        then(join.isCancelled()).isTrue();
+    }
+
+    @Test
+    void should_leave_the_pending_join_of_an_unchanged_meeting_alone() {
+        InMemoryCalendarSource source = new InMemoryCalendarSource();
+        CalendarEvent standup = event("standup", LocalDateTime.now().plusMinutes(10));
+        source.add(standup);
+        pollerOn(source, Clock.systemDefaultZone()).pollOnce();
+        ScheduledNotification join = pendingJoinOf(standup);
+
+        poller.pollOnce();
+
+        then(join.isCancelled()).isFalse();
+    }
 }

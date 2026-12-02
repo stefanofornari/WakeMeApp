@@ -129,46 +129,26 @@ class OverlayWindowTest {
     }
 
     @Test
-    void should_show_auto_close_remaining_time_and_progress() {
-        OverlayController controller = overlay.getController();
-
-        controller.updateTimers(java.time.Duration.ofSeconds(90), java.time.Duration.ofSeconds(120));
-
-        then(controller.getAutoCloseLabel().getText()).isEqualTo("Closes automatically in 1:30");
-        then(controller.getAutoCloseBar().getProgress()).isEqualTo(0.75);
+    void should_drain_the_progress_bar_towards_the_meeting_start() {
+        then(OverlayController.countdownProgress(java.time.Duration.ofSeconds(90), java.time.Duration.ofSeconds(120))).isEqualTo(0.75);
+        then(OverlayController.countdownProgress(java.time.Duration.ZERO, java.time.Duration.ofSeconds(120))).isZero();
+        then(OverlayController.countdownProgress(java.time.Duration.ofSeconds(-5), java.time.Duration.ofSeconds(120))).isZero();
     }
 
     @Test
-    void should_keep_the_clock_ticking(FxRobot robot) {
-        Label clock = overlay.getController().getClockLabel();
-
-        then(clock.getText()).matches("\\d{2}:\\d{2}:\\d{2}");
-
-        String before = clock.getText();
-        robot.sleep(2200);
-
-        then(clock.getText()).isNotEqualTo(before);
-    }
-
-    @Test
-    void should_close_automatically_after_the_auto_close_period(FxRobot robot) {
-        overlay.setAutoClose(java.time.Duration.ofSeconds(1));
+    void should_stay_up_without_interaction(FxRobot robot) {
         robot.interact(() -> {
             overlay.setNotification(new MeetingNotification(
                 "Team Standup",
-                java.time.LocalDateTime.now().plusMinutes(5),
+                java.time.LocalDateTime.now().minusMinutes(1),
                 "https://example.com/join"
             ));
             overlay.show();
         });
-        Stage stage = overlay.getStage();
 
-        then(stage.isShowing()).isTrue();
-
-        // 1s auto-close + 200ms fade-out, with margin for the 1s tick granularity
         robot.sleep(3000);
 
-        then(stage.isShowing()).isFalse();
+        then(overlay.getStage().isShowing()).isTrue();
     }
 
     @Test
@@ -194,28 +174,70 @@ class OverlayWindowTest {
     }
 
     @Test
-    void should_disable_snooze_button_when_max_reached() {
+    void should_hide_snooze_button_when_max_reached_and_there_is_no_link_to_join() {
         MeetingNotification notification = new MeetingNotification(
-            "Team Standup",
-            java.time.LocalDateTime.now().plusMinutes(5),
-            "https://teams.example.com/join"
-        );
-
+            "Team Standup", java.time.LocalDateTime.now().plusMinutes(5), null);
         overlay.setNotification(notification);
         OverlayController controller = overlay.getController();
-
-        then(controller.getSnoozeButton().isDisable()).isFalse();
         then(controller.getSnoozeButton().isVisible()).isTrue();
 
-        // Max snoozes reached (3)
-        MeetingNotification maxSnoozed = notification.withSnooze(5, java.time.LocalDateTime.now().plusMinutes(5))
-            .withSnooze(5, java.time.LocalDateTime.now().plusMinutes(10))
-            .withSnooze(5, java.time.LocalDateTime.now().plusMinutes(15));
-
-        overlay.setNotification(maxSnoozed);
+        overlay.setNotification(snoozedThreeTimes(notification));
 
         then(controller.getSnoozeButton().isDisable()).isTrue();
         then(controller.getSnoozeButton().isVisible()).isFalse();
+    }
+
+    @Test
+    void should_offer_only_join_when_it_starts_when_max_reached_and_there_is_a_link() {
+        MeetingNotification notification = new MeetingNotification(
+            "Team Standup", java.time.LocalDateTime.now().plusMinutes(5), "https://teams.example.com/join");
+
+        overlay.setNotification(snoozedThreeTimes(notification));
+        OverlayController controller = overlay.getController();
+
+        then(controller.getSnoozeButton().isVisible()).isTrue();
+        then(controller.getSnoozeMenu().getItems().stream().filter(javafx.scene.control.MenuItem::isVisible)
+            .map(javafx.scene.control.MenuItem::getText)).containsExactly("Join when it starts");
+    }
+
+    @Test
+    void should_offer_join_when_it_starts_only_for_a_meeting_with_a_joinable_link() {
+        OverlayController controller = overlay.getController();
+
+        overlay.setNotification(new MeetingNotification("A", java.time.LocalDateTime.now().plusMinutes(5), null));
+        then(controller.getSnoozeMenu().getItems().get(5).isVisible()).isFalse();
+        then(controller.getSnoozeMenu().getItems().get(4).isVisible()).isFalse();
+        then(controller.getSnoozeMenu().getItems().get(0).isVisible()).isTrue();
+
+        overlay.setNotification(new MeetingNotification("B", java.time.LocalDateTime.now().plusMinutes(5), "ftp://x"));
+        then(controller.getSnoozeMenu().getItems().get(5).isVisible()).isFalse();
+
+        overlay.setNotification(new MeetingNotification("C", java.time.LocalDateTime.now().plusMinutes(5), "https://x.example.com"));
+        then(controller.getSnoozeMenu().getItems().get(5).isVisible()).isTrue();
+        then(controller.getSnoozeMenu().getItems().get(4).isVisible()).isTrue();
+    }
+
+    @Test
+    void should_close_the_overlay_and_tell_the_listener_when_join_when_it_starts_is_chosen(FxRobot robot) {
+        java.util.concurrent.atomic.AtomicInteger chosen = new java.util.concurrent.atomic.AtomicInteger();
+        overlay.setOnJoinAtStart(chosen::incrementAndGet);
+        robot.interact(() -> {
+            overlay.setNotification(new MeetingNotification(
+                "Team Standup", java.time.LocalDateTime.now().plusMinutes(5), "https://x.example.com"));
+            overlay.show();
+        });
+
+        robot.interact(() -> overlay.getController().getSnoozeMenu().getItems().get(5).fire());
+        robot.sleep(500);
+
+        then(chosen.get()).isEqualTo(1);
+        then(overlay.getStage().isShowing()).isFalse();
+    }
+
+    private static MeetingNotification snoozedThreeTimes(MeetingNotification notification) {
+        return notification.withSnooze(5, java.time.LocalDateTime.now().plusMinutes(5))
+            .withSnooze(5, java.time.LocalDateTime.now().plusMinutes(10))
+            .withSnooze(5, java.time.LocalDateTime.now().plusMinutes(15));
     }
 
     @Test
@@ -237,12 +259,15 @@ class OverlayWindowTest {
         // Context menu should be showing
         then(controller.getSnoozeMenu().isShowing()).isTrue();
 
-        // Menu should have 4 items
-        then(controller.getSnoozeMenu().getItems()).hasSize(4);
+        // 4 snooze items, a separator and the join item
+        then(controller.getSnoozeMenu().getItems()).hasSize(6);
         then(controller.getSnoozeMenu().getItems().get(0).getText()).isEqualTo("Snooze 1 min");
         then(controller.getSnoozeMenu().getItems().get(1).getText()).isEqualTo("Snooze 5 min");
         then(controller.getSnoozeMenu().getItems().get(2).getText()).isEqualTo("Snooze 10 min");
         then(controller.getSnoozeMenu().getItems().get(3).getText()).isEqualTo("Until meeting starts");
+        then(controller.getSnoozeMenu().getItems().get(4)).isInstanceOf(javafx.scene.control.SeparatorMenuItem.class);
+        then(controller.getSnoozeMenu().getItems().get(5).getText()).isEqualTo("Join when it starts");
+        then(controller.getSnoozeMenu().getItems()).allMatch(javafx.scene.control.MenuItem::isVisible);
     }
 
     @Test
@@ -307,6 +332,19 @@ class OverlayWindowTest {
     private void thenCountdownAndDotHaveStyle(String styleClass) {
         then(overlay.getController().getCountdownLabel().getStyleClass()).contains(styleClass);
         then(overlay.getController().getStatusDot().getStyleClass()).contains(styleClass);
+        then(overlay.getController().getCountdownBar().getStyleClass()).contains(styleClass);
+    }
+
+    @Test
+    void should_keep_the_countdown_box_the_same_width_whatever_the_digits(FxRobot robot) {
+        robot.interact(() -> overlay.show());
+        javafx.scene.Node box = overlay.getController().getCountdownBar().getParent();
+
+        robot.interact(() -> showMeetingStartingIn(java.time.Duration.ofSeconds(11 * 3600 + 11 * 60 + 11)));
+        double wide = box.getLayoutBounds().getWidth();
+        robot.interact(() -> showMeetingStartingIn(java.time.Duration.ofSeconds(1)));
+
+        then(box.getLayoutBounds().getWidth()).isEqualTo(wide);
     }
 
     @Test
