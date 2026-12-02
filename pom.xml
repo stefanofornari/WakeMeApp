@@ -320,7 +320,7 @@
                                 </goals>
                                 <configuration>
                                     <descriptors>
-                                        <descriptor>src/main/assembly/mac-app.xml</descriptor>
+                                        <descriptor>src/main/assembly/app-mac.xml</descriptor>
                                     </descriptors>
                                     <appendAssemblyId>true</appendAssemblyId>
                                 </configuration>
