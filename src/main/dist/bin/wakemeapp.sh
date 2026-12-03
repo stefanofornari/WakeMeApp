@@ -7,7 +7,7 @@
 #   wakemeapp.sh --calendar <link or file>    reads that calendar for this run
 #   wakemeapp.sh --help                       lists the options
 #
-# JAVA_HOME is used if it points to a JDK/JRE (Java 21 or later), else the java in the path.
+# JAVA_HOME is used if it points to a JDK/JRE (Java 25 or later), else the java in the path.
 # JAVA_OPTS adds options for the JVM; conf/wakemeapp.conf, if it exists, is read before starting (it may set
 # JAVA_OPTS or JAVA_HOME).
 #

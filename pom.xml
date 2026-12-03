@@ -30,7 +30,7 @@
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <javafx.version>23</javafx.version>
+        <javafx.version>25</javafx.version>
         <lazyjava.version>0.0.2</lazyjava.version>
         <msal4j.version>1.26.1</msal4j.version>
         <slf4j.version>1.7.36</slf4j.version>
@@ -62,6 +62,12 @@
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-web</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+        <!-- JDK 24+ no longer has the module jdk.jsobject that javafx-web requires: OpenJFX ships it from 25 on -->
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>jdk-jsobject</artifactId>
             <version>${javafx.version}</version>
         </dependency>
         <dependency>
@@ -180,8 +186,8 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
                 <configuration>
-                    <source>21</source>
-                    <target>21</target>
+                    <source>25</source>
+                    <target>25</target>
                 </configuration>
             </plugin>
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  The light macOS bundle: WakeMeApp.app, with no Java runtime inside (it uses the JDK or JRE 21+ of the Mac, as
+  The light macOS bundle: WakeMeApp.app, with no Java runtime inside (it uses the JDK or JRE 25+ of the Mac, as
   the launcher Contents/MacOS/WakeMeApp finds it). Inside, Contents/app is the distribution of bin.xml (bin,
   conf, lib, lib/modules), so the bundle runs the same wakemeapp.sh.
   Built by `mvn package` on macOS (profile mac-app) into target/wakemeapp-<version>-mac-app.zip and the same

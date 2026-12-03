@@ -30,7 +30,7 @@ dismiss it. It is for people who miss meetings because a small notification went
 
 ## Requirements
 
-* Java 21 or later and Maven (the application is run with the JavaFX Maven plugin for now).
+* Java 25 or later and Maven (the application is run with the JavaFX Maven plugin for now).
 * A Microsoft work or school account with an Outlook calendar.
 * A Microsoft **client id** (an "application registration"). WakeMeApp does not ship one: you create your own,
   once, as described below. It is free and takes a few minutes.
@@ -264,7 +264,7 @@ other launches attached to the console. The debug launcher sets this automatical
 To debug, `bin/dbg wakemeapp.sh [options]` (`bin\dbg.bat wakemeapp.bat [options]` on Windows) starts the JVM suspended until a debugger attaches to `localhost:1044`
 (`DEBUG_PORT` changes the port, `DEBUG_SUSPEND=n` does not wait).
 
-It needs Java 21 or later: `JAVA_HOME` is used if it is set, else the `java` in the path. `JAVA_OPTS` adds options
+It needs Java 25 or later: `JAVA_HOME` is used if it is set, else the `java` in the path. `JAVA_OPTS` adds options
 for the JVM, and `conf/wakemeapp.conf` (`conf\wakemeapp.bat` on Windows), if you create it, is read before starting (it can set
 `JAVA_OPTS` or `JAVA_HOME`). The script can be started through a symbolic link, from any directory, and a relative path in an
 option (`--calendar meetings.csv`) is relative to where you are. The JavaFX jars in the package are those of the platform that built it
@@ -279,7 +279,7 @@ target/wakemeapp-<version>-mac-app.zip          unzip it and drag WakeMeApp.app 
 target/wakemeapp-<version>-mac-app/WakeMeApp.app
 ```
 
-It has no Java runtime inside: it uses the JDK or JRE 21 or later of the Mac (`JAVA_HOME` if set, else the newest
+It has no Java runtime inside: it uses the JDK or JRE 25 or later of the Mac (`JAVA_HOME` if set, else the newest
 one `/usr/libexec/java_home` finds), and asks you to install one if there is none. Inside, `Contents/app` is the
 package above, so the bundle runs the same `wakemeapp.sh`. It starts in the menu bar, with no Dock icon.
 Options go after `--args`: `open -a WakeMeApp --args --settings`.

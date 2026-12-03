@@ -23,14 +23,14 @@ done
 
 if [ -z "$JAVA_HOME" ] || [ ! -x "$JAVA_HOME/bin/java" ]
 then
-  JAVA_HOME=$(/usr/libexec/java_home -v 21+ 2>/dev/null) || JAVA_HOME=""
+  JAVA_HOME=$(/usr/libexec/java_home -v 25+ 2>/dev/null) || JAVA_HOME=""
   export JAVA_HOME
 fi
 
 if [ -z "$JAVA_HOME" ] && ! command -v java >/dev/null 2>&1
 then
-  /usr/bin/osascript -e 'display alert "WakeMeApp needs Java 21 or later" message "Install a JDK or JRE 21 or later and open WakeMeApp again." as critical' >/dev/null 2>&1
-  echo "WakeMeApp needs Java 21 or later" >&2
+  /usr/bin/osascript -e 'display alert "WakeMeApp needs Java 25 or later" message "Install a JDK or JRE 25 or later and open WakeMeApp again." as critical' >/dev/null 2>&1
+  echo "WakeMeApp needs Java 25 or later" >&2
   exit 1
 fi
 

@@ -6,7 +6,7 @@ rem   wakemeapp.bat                              starts in the tray (set the cal
 rem   wakemeapp.bat --calendar <link or file>    reads that calendar for this run
 rem   wakemeapp.bat --help                       lists the options
 rem
-rem JAVA_HOME is used if it points to a JDK/JRE (Java 21 or later), else the java in the path.
+rem JAVA_HOME is used if it points to a JDK/JRE (Java 25 or later), else the java in the path.
 rem JAVA_OPTS adds options for the JVM; conf\wakemeapp.bat, if it exists, is run before starting (it may set
 rem JAVA_OPTS or JAVA_HOME).
 rem

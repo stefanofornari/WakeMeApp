@@ -285,10 +285,10 @@ class OverlayManagerTest {
     @Test
     void should_join_once_when_join_when_it_starts_is_chosen_twice(FxRobot robot) throws Exception {
         java.util.concurrent.atomic.AtomicInteger opened = new java.util.concurrent.atomic.AtomicInteger();
-        try (NotificationScheduler scheduler = schedulerAhead(n -> { })) {
+        try (NotificationScheduler scheduler = schedulerDueInAbout3Seconds(n -> { })) {
             OverlayManager withScheduler = new OverlayManager(scheduler);
             withScheduler.setJoinMeeting(new JoinMeeting(uri -> opened.incrementAndGet(), text -> { }));
-            MeetingNotification meeting = standupStartingIn(java.time.Duration.ofMinutes(1));
+            MeetingNotification meeting = standupStartingIn(java.time.Duration.ofMinutes(3));
 
             robot.interact(() -> withScheduler.showNotification(meeting));
             robot.interact(() -> withScheduler.getOverlays().get(0).joinAtStart());
