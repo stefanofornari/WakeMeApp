@@ -69,6 +69,7 @@
 | settings/US-000058 | Show an About Dialog from the Tray Menu | DONE |
 | settings/US-000059 | Poll Interval Setting | DONE |
 | settings/US-000060 | Last Update in the Tray Menu | DONE |
+| settings/US-000063 | Next Meeting in the Tray | DONE |
 
 ## logging
 | ID | Title | Status |
@@ -86,4 +87,4 @@
 
 ---
 
-**Total Stories:** 54
+**Total Stories:** 55

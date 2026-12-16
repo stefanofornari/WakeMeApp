@@ -18,6 +18,7 @@ class TrayTest {
         @Override public void setAlert(boolean alert) { events.add("alert=" + alert); }
         @Override public void setTooltip(String tooltip) { events.add("tooltip=" + tooltip); }
         @Override public void setLastUpdate(String text) { events.add("lastUpdate=" + text); }
+        @Override public void setNextMeeting(String text) { events.add("nextMeeting=" + text); }
         @Override public void close() { events.add("close"); }
     }
 
@@ -27,14 +28,14 @@ class TrayTest {
     void should_show_the_exclamation_mark_and_the_tooltip_when_no_calendar_is_configured() {
         new Tray(view, () -> true).start(false);
 
-        then(view.events).containsExactly("alert=true", "tooltip=WakeMeApp - no calendar configured", "lastUpdate=Last update: \u2014", "show");
+        then(view.events).containsExactly("alert=true", "tooltip=WakeMeApp - no calendar configured", "lastUpdate=Last update: \u2014", "nextMeeting=Next meeting: \u2014", "show");
     }
 
     @Test
     void should_show_the_normal_icon_when_a_calendar_is_configured() {
         new Tray(view, () -> true).start(true);
 
-        then(view.events).containsExactly("alert=false", "tooltip=WakeMeApp", "lastUpdate=Last update: \u2014", "show");
+        then(view.events).containsExactly("alert=false", "tooltip=Next meeting: \u2014", "lastUpdate=Last update: \u2014", "nextMeeting=Next meeting: \u2014", "show");
     }
 
     @Test
@@ -45,7 +46,7 @@ class TrayTest {
 
         tray.setConfigured(true);
 
-        then(view.events).containsExactly("alert=false", "tooltip=WakeMeApp");
+        then(view.events).containsExactly("alert=false", "tooltip=Next meeting: \u2014");
     }
 
     @Test
@@ -102,7 +103,7 @@ class TrayTest {
 
         tray.setLastUpdate(java.util.Optional.of(java.time.Instant.parse("2026-11-19T15:49:00Z")));
 
-        then(view.events).containsExactly("alert=false", "tooltip=WakeMeApp", "lastUpdate=Last update: \u2014", "show",
+        then(view.events).containsExactly("alert=false", "tooltip=Next meeting: \u2014", "lastUpdate=Last update: \u2014", "nextMeeting=Next meeting: \u2014", "show",
             "lastUpdate=Last update: 16:49");
     }
 
@@ -113,7 +114,7 @@ class TrayTest {
 
         tray.start(true);
 
-        then(view.events).containsExactly("alert=false", "tooltip=WakeMeApp", "lastUpdate=Last update: 18 Nov, 16:49", "show");
+        then(view.events).containsExactly("alert=false", "tooltip=Next meeting: \u2014", "lastUpdate=Last update: 18 Nov, 16:49", "nextMeeting=Next meeting: \u2014", "show");
     }
 
     @Test
@@ -135,5 +136,67 @@ class TrayTest {
         tray.setLastUpdate(java.util.Optional.of(java.time.Instant.parse("2026-11-19T15:49:00Z")));
 
         then(view.events).isEmpty();
+    }
+
+    private static java.util.Optional<NextMeeting> weeklySync() {
+        return java.util.Optional.of(new NextMeeting("Weekly sync", java.time.LocalDateTime.parse("2026-11-19T16:49:00")));
+    }
+
+    @Test
+    void should_show_the_next_meeting_in_the_item_and_in_the_tooltip() {
+        Tray tray = tray();
+        tray.start(true);
+        view.events.clear();
+
+        tray.setNextMeeting(weeklySync());
+
+        then(view.events).containsExactly("nextMeeting=Next meeting: 16:49 \u2013 Weekly sync",
+            "tooltip=Next meeting: 16:49 \u2013 Weekly sync");
+    }
+
+    @Test
+    void should_keep_the_not_configured_tooltip_when_a_next_meeting_arrives_without_a_calendar() {
+        Tray tray = tray();
+        tray.start(false);
+        view.events.clear();
+
+        tray.setNextMeeting(weeklySync());
+
+        then(view.events).containsExactly("nextMeeting=Next meeting: 16:49 \u2013 Weekly sync");
+    }
+
+    @Test
+    void should_show_the_next_meeting_in_the_tooltip_when_a_calendar_gets_configured() {
+        Tray tray = tray();
+        tray.start(false);
+        tray.setNextMeeting(weeklySync());
+        view.events.clear();
+
+        tray.setConfigured(true);
+
+        then(view.events).containsExactly("alert=false", "tooltip=Next meeting: 16:49 \u2013 Weekly sync");
+    }
+
+    @Test
+    void should_show_a_next_meeting_given_before_the_start_when_it_starts() {
+        Tray tray = tray();
+        tray.setNextMeeting(weeklySync());
+
+        tray.start(true);
+
+        then(view.events).containsExactly("alert=false", "tooltip=Next meeting: 16:49 \u2013 Weekly sync",
+            "lastUpdate=Last update: \u2014", "nextMeeting=Next meeting: 16:49 \u2013 Weekly sync", "show");
+    }
+
+    @Test
+    void should_go_back_to_the_dash_when_there_is_no_next_meeting_any_more() {
+        Tray tray = tray();
+        tray.start(true);
+        tray.setNextMeeting(weeklySync());
+        view.events.clear();
+
+        tray.setNextMeeting(java.util.Optional.empty());
+
+        then(view.events).containsExactly("nextMeeting=Next meeting: \u2014", "tooltip=Next meeting: \u2014");
     }
 }

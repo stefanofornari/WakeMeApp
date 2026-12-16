@@ -696,4 +696,85 @@ class CalendarPollerTest {
 
         then(join.isCancelled()).isFalse();
     }
+
+    private final List<java.util.Optional<CalendarEvent>> nextMeetings = new CopyOnWriteArrayList<>();
+
+    private CalendarPoller pollerWithNextMeeting(CalendarSource source) {
+        poller = new CalendarPoller(source, scheduler, POLL_INTERVAL, WINDOW, Clock.systemDefaultZone(), new DismissedMeetings());
+        poller.onNextMeeting(nextMeetings::add);
+        return poller;
+    }
+
+    @Test
+    void should_report_the_first_eligible_meeting_within_a_day_as_the_next_meeting() {
+        InMemoryCalendarSource source = new InMemoryCalendarSource();
+        CalendarEvent soon = event("soon", LocalDateTime.now().plusHours(1));
+        source.add(event("later", LocalDateTime.now().plusHours(5)));
+        source.add(soon);
+        source.add(new CalendarEvent("declined", "declined", LocalDateTime.now().plusMinutes(30), null, null, null, null,
+            ResponseStatus.DECLINED, false));
+        pollerWithNextMeeting(source).pollOnce();
+
+        then(nextMeetings).containsExactly(java.util.Optional.of(soon));
+    }
+
+    @Test
+    void should_report_no_next_meeting_when_none_starts_within_a_day() {
+        InMemoryCalendarSource source = new InMemoryCalendarSource();
+        source.add(event("tomorrow", LocalDateTime.now().plusHours(30)));
+        pollerWithNextMeeting(source).pollOnce();
+
+        then(nextMeetings).containsExactly(java.util.Optional.empty());
+    }
+
+    @Test
+    void should_skip_a_dismissed_meeting_as_the_next_meeting_at_once() {
+        InMemoryCalendarSource source = new InMemoryCalendarSource();
+        CalendarEvent first = event("first", LocalDateTime.now().plusHours(1));
+        CalendarEvent second = event("second", LocalDateTime.now().plusHours(2));
+        source.add(first);
+        source.add(second);
+        pollerWithNextMeeting(source).pollOnce();
+
+        poller.dismiss(notificationOf(first));
+        poller.undoDismiss(notificationOf(first));
+
+        then(nextMeetings).containsExactly(java.util.Optional.of(first), java.util.Optional.of(second),
+            java.util.Optional.of(first));
+    }
+
+    @Test
+    void should_report_the_following_meeting_when_the_next_one_starts_without_waiting_for_a_poll() throws Exception {
+        InMemoryCalendarSource source = new InMemoryCalendarSource();
+        CalendarEvent starting = event("starting", LocalDateTime.now().plusNanos(500_000_000));
+        CalendarEvent after = event("after", LocalDateTime.now().plusHours(1));
+        source.add(starting);
+        source.add(after);
+        pollerWithNextMeeting(source).pollOnce();
+
+        long deadline = System.currentTimeMillis() + 5000;
+        while (nextMeetings.size() < 2 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+
+        then(nextMeetings).containsExactly(java.util.Optional.of(starting), java.util.Optional.of(after));
+    }
+
+    @Test
+    void should_not_report_a_next_meeting_after_a_failed_poll() {
+        InMemoryCalendarSource inner = new InMemoryCalendarSource();
+        inner.add(event("soon", LocalDateTime.now().plusHours(1)));
+        AtomicInteger calls = new AtomicInteger();
+        pollerWithNextMeeting((from, to) -> {
+            if (calls.incrementAndGet() > 2) {
+                throw new IOException("down");
+            }
+            return inner.meetingsStartingBetween(from, to);
+        }).pollOnce();
+        nextMeetings.clear();
+
+        poller.pollOnce();
+
+        then(nextMeetings).isEmpty();
+    }
 }

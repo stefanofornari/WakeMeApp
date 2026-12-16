@@ -11,7 +11,7 @@ import javafx.application.Platform;
 
 /**
  * The native tray icon, through dorkbox SystemTray (AppIndicator, GtkStatusIcon or Swing on Linux,
- * the native icon on Windows and macOS). Menu: "Settings…", "About WakeMeApp", "Quit", a separator and the read-only "Last update: …". The menu actions run on the
+ * the native icon on Windows and macOS). Menu: "Settings…", "About WakeMeApp", "Quit", a separator, the read-only "Next meeting: …" and "Last update: …". The menu actions run on the
  * library's own thread, so they hand over to the JavaFX Application Thread where needed.
  */
 final class SystemTrayView implements TrayView {
@@ -32,6 +32,7 @@ final class SystemTrayView implements TrayView {
     });
     private SystemTray tray;   // only used on the executor's thread
     private MenuItem lastUpdate;   // likewise; read-only
+    private MenuItem nextMeeting;   // likewise; read-only
 
     private SystemTrayView(Runnable onSettings, Runnable onAbout, Runnable onQuit) {
         this.onSettings = onSettings;
@@ -61,6 +62,9 @@ final class SystemTrayView implements TrayView {
         tray.getMenu().add(new Separator());
         lastUpdate = new MenuItem(LastUpdateText.NONE);
         lastUpdate.setEnabled(false);
+        nextMeeting = new MenuItem(NextMeetingText.NONE);
+        nextMeeting.setEnabled(false);
+        tray.getMenu().add(nextMeeting);
         tray.getMenu().add(lastUpdate);
     }
 
@@ -84,6 +88,15 @@ final class SystemTrayView implements TrayView {
         run(() -> {
             if (lastUpdate != null) {
                 lastUpdate.setText(text);
+            }
+        });
+    }
+
+    @Override
+    public void setNextMeeting(String text) {
+        run(() -> {
+            if (nextMeeting != null) {
+                nextMeeting.setText(text);
             }
         });
     }

@@ -17,6 +17,13 @@ How the application gets, keeps and shows its configuration.
 * **Where the calendar value is kept**: in an owner-only file in the application data directory (same place and same rules as the sign-in token cache, auth/US-000002), not in Preferences, because an ICS link is a credential and Preferences is plain, easy to read and included in backups. All three kinds go in the same file, so the user has one place to look. Decision: no encryption and no passphrase ("seed"). The file is protected by its owner-only permissions only, which does not protect against someone who can read the user's files or a backup; the README says so and says how to revoke an ICS link. Asking the user for a passphrase was rejected because it would have to be typed at every start and breaks launch at login; a key the app derives or stores by itself would only look like protection.
 * **Showing the calendar value**: the dialog, `--print-config`, logs and messages show an ICS link as `https://host/…` (calendar/US-000053). The dialog field is masked after saving; editing it means typing the value again, there is no "reveal". A Graph address and a CSV path are shown as they are.
 * **Precedence** for the calendar: `--calendar` (this run only, never saved), then the stored value, then none. With none, the application does not poll and opens the dialog.
+* **Next meeting in the tray**: the tray shows the next meeting in two places with the same text: (1) a read-only menu item between the separator and "Last update" (Quit, separator, "Next meeting: …", "Last update: …"); (2) the tooltip of the tray icon on mouse-over, which then holds only that text. Clicking the item does nothing.
+  - *Which meeting*: the next one that has not started yet and is eligible for a notification (calendar/US-000029); a dismissed or ineligible meeting is skipped. A meeting in progress is not shown.
+  - *Text*: "Next meeting: 16:49 – Title" (short time of the system locale) when it is today, "Next meeting: 20 Nov, 16:49 – Title" when it is another day, "Next meeting: —" when there is none. The title is cut at 25 characters (with an ellipsis).
+  - *Refresh*: after every successful poll and whenever the answer changes without a poll: the meeting starts, is dismissed, or the calendar is changed or cleared in the settings dialog. The text is never stale.
+  - *No calendar configured*: the item shows "Next meeting: —" and the tooltip keeps the not-configured text ("WakeMeApp - no calendar configured"), so the warning is not hidden.
+  - *Not stored*: unlike "Last update" it is derived from the calendar already read, not kept in Preferences; after a restart it shows "—" until the first poll succeeds.
+  - *Supersedes* note 6 of settings/US-000060, which left the tooltip out of scope.
 
 ## In-Scope Capabilities
 * **Storage**:
@@ -27,6 +34,7 @@ How the application gets, keeps and shows its configuration.
   - [ ] Tray / menu bar item "Settings…" opens the dialog; `--settings` opens it at launch (settings/US-000014 and following)
   - [ ] Tray / menu bar item "About WakeMeApp" shows an About dialog with the name, version, project link and licence (settings/US-000058)
   - [ ] Tray / menu bar: after "Quit", a separator and a read-only item with the time of the last successful calendar read ("Last update: 16:49", "—" if none), stored in `calendar.last_update`, cleared when the calendar is changed (settings/US-000060)
+  - [ ] Tray / menu bar: a read-only item "Next meeting: 16:49 – Title" (title cut at 25 characters, "—" if none) between the separator and "Last update", and the same text as the tooltip of the tray icon (the not-configured tooltip is kept when no calendar is set); refreshed after each successful poll and when a meeting starts, is dismissed or the calendar changes
   - [ ] One dialog at a time; Save applies without a restart; Cancel changes nothing
   - [ ] One calendar field: the kind (ICS link, Graph address, CSV file) is detected as for `--calendar`, validated per kind, and shown to the user
   - [ ] The stored calendar value is kept in an owner-only file, never in Preferences, never logged; an ICS link is shown as host only and masked after saving
@@ -43,6 +51,7 @@ How the application gets, keeps and shows its configuration.
 * Encryption of the stored calendar value or tokens, a user passphrase, and system password managers (Keychain, DPAPI, libsecret): deferred; revisit if the owner-only file is judged not enough (macOS Keychain would be the first candidate)
 * Revealing or copying the saved ICS link from the dialog
 * More than one calendar at the same time: separate scope (dedup, per-source errors)
+* Next meeting in the tray: showing a meeting in progress, more than one upcoming meeting, relative text ("in 5 min"), clicking the item to join or open the meeting, persisting it across restarts
 * Testing the calendar from the dialog (download and report how many meetings were found): nice to have, not in this cycle
 * Import and export of settings
 * Built-in client ID shipped with the application: deferred, needs a decision on a shared app registration

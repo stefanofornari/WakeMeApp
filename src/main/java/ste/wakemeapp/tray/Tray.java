@@ -14,7 +14,6 @@ import java.util.logging.Logger;
  */
 public final class Tray {
 
-    static final String TOOLTIP = "WakeMeApp";
     static final String TOOLTIP_NOT_CONFIGURED = "WakeMeApp - no calendar configured";
 
     private static final Logger LOG = Logger.getLogger(Tray.class.getName());
@@ -24,7 +23,9 @@ public final class Tray {
     private final Clock clock;
     private final Locale locale;
     private boolean started;
+    private boolean configured;
     private Optional<Instant> lastUpdate = Optional.empty();
+    private Optional<NextMeeting> nextMeeting = Optional.empty();
 
     Tray(TrayView view, BooleanSupplier supported) {
         this(view, supported, Clock.systemDefaultZone(), Locale.getDefault());
@@ -63,6 +64,7 @@ public final class Tray {
         started = true;
         apply(configured);
         view.setLastUpdate(LastUpdateText.of(lastUpdate, clock, locale));
+        view.setNextMeeting(NextMeetingText.of(nextMeeting, clock, locale));
         view.show();
     }
 
@@ -84,8 +86,23 @@ public final class Tray {
         }
     }
 
+    /**
+     * Shows the next meeting, in the item above "Last update" and, when a calendar is configured, as the tooltip
+     * ("Next meeting: 16:49 – Title", a dash if there is none). May be called before {@link #start}.
+     */
+    public void setNextMeeting(Optional<NextMeeting> next) {
+        nextMeeting = next;
+        if (started) {
+            view.setNextMeeting(NextMeetingText.of(next, clock, locale));
+            if (configured) {
+                view.setTooltip(NextMeetingText.of(next, clock, locale));
+            }
+        }
+    }
+
     private void apply(boolean configured) {
+        this.configured = configured;
         view.setAlert(!configured);
-        view.setTooltip(configured ? TOOLTIP : TOOLTIP_NOT_CONFIGURED);
+        view.setTooltip(configured ? NextMeetingText.of(nextMeeting, clock, locale) : TOOLTIP_NOT_CONFIGURED);
     }
 }

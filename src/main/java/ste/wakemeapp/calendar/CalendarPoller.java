@@ -21,12 +21,17 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Comparator;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import ste.wakemeapp.notify.MeetingNotification;
@@ -47,6 +52,7 @@ public final class CalendarPoller implements AutoCloseable {
 
     public static final Duration DEFAULT_POLL_INTERVAL = Duration.ofMinutes(5);
     public static final Duration DEFAULT_WINDOW = Duration.ofMinutes(15);
+    public static final Duration NEXT_MEETING_LOOK_AHEAD = Duration.ofHours(24);
 
     private final CalendarSource source;
     private final NotificationScheduler scheduler;
@@ -58,6 +64,10 @@ public final class CalendarPoller implements AutoCloseable {
     private final Map<String, Known> known = new ConcurrentHashMap<>();
     private final DismissedMeetings dismissed;
     private volatile Runnable onSuccess = () -> { };
+    private volatile Consumer<Optional<CalendarEvent>> onNextMeeting;
+    /** The eligible meetings of the last look-ahead, to find the next one without asking the calendar again. */
+    private volatile List<CalendarEvent> upcoming = List.of();
+    private ScheduledFuture<?> nextMeetingStarts;
     /** What was known of the meetings dismissed in this run, to give back on undo. */
     private final Map<String, Known> dismissedKnown = new ConcurrentHashMap<>();
 
@@ -116,6 +126,16 @@ public final class CalendarPoller implements AutoCloseable {
      */
     public void onSuccessfulPoll(Runnable onSuccess) {
         this.onSuccess = onSuccess;
+    }
+
+    /**
+     * What to do with the next meeting: the first eligible, not dismissed meeting that has not started, within
+     * {@link #NEXT_MEETING_LOOK_AHEAD} (or the window if longer). It is reported after each successful poll, and
+     * again, without a poll, when that meeting starts or is dismissed. It runs on the polling thread or on the one
+     * that dismisses. Without it the calendar is asked for the window only.
+     */
+    public void onNextMeeting(Consumer<Optional<CalendarEvent>> onNextMeeting) {
+        this.onNextMeeting = onNextMeeting;
     }
 
     /** Polls now and then every poll interval. */
@@ -181,11 +201,57 @@ public final class CalendarPoller implements AutoCloseable {
             LOG.log(Level.WARNING, e, () -> "Calendar poll failed, will retry in " + phrase(pollInterval) + ": " + e.getMessage());
         }
         if (read) {
+            lookAhead();
             try {
                 onSuccess.run();
             } catch (RuntimeException e) {
                 LOG.log(Level.WARNING, "What follows a successful poll failed: " + e.getMessage(), e);
             }
+        }
+    }
+
+    /** Asks for the meetings of the look-ahead, for the next meeting only; a failure keeps what was known. */
+    private void lookAhead() {
+        if (onNextMeeting == null) {
+            return;
+        }
+        try {
+            LocalDateTime now = LocalDateTime.now(clock);
+            Duration reach = window.compareTo(NEXT_MEETING_LOOK_AHEAD) > 0 ? window : NEXT_MEETING_LOOK_AHEAD;
+            upcoming = source.meetingsStartingBetween(now, now.plus(reach)).stream()
+                .filter(CalendarEvent::isEligible).toList();
+            publishNextMeeting();
+        } catch (Exception e) {
+            LOG.log(Level.FINE, "Cannot look ahead for the next meeting: " + e.getMessage(), e);
+        }
+    }
+
+    /** Reports the next meeting and arranges to report again when it starts. */
+    private synchronized void publishNextMeeting() {
+        Consumer<Optional<CalendarEvent>> listener = onNextMeeting;
+        if (listener == null) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        Optional<CalendarEvent> next = upcoming.stream()
+            .filter(e -> e.start().isAfter(now) && !dismissed.isDismissed(e.id(), e.start()))
+            .min(Comparator.comparing(CalendarEvent::start));
+        if (nextMeetingStarts != null) {
+            nextMeetingStarts.cancel(false);
+            nextMeetingStarts = null;
+        }
+        if (next.isPresent()) {
+            try {
+                long delay = Math.max(1, Duration.between(now, next.get().start()).toMillis());
+                nextMeetingStarts = executor.schedule(this::publishNextMeeting, delay, TimeUnit.MILLISECONDS);
+            } catch (RejectedExecutionException e) {
+                LOG.fine("Polling is stopped, the next meeting is not followed any more");
+            }
+        }
+        try {
+            listener.accept(next);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Showing the next meeting failed: " + e.getMessage(), e);
         }
     }
 
@@ -229,6 +295,7 @@ public final class CalendarPoller implements AutoCloseable {
             dismissedKnown.put(id, removed);
         }
         LOG.info(() -> "Meeting \"" + notification.title() + "\" dismissed, it will not be notified again");
+        publishNextMeeting();
     }
 
     /** Takes back {@link #dismiss}: the meeting counts as it did before, without being scheduled again. */
@@ -243,6 +310,7 @@ public final class CalendarPoller implements AutoCloseable {
             known.put(id, previous);
         }
         LOG.info(() -> "Dismissal of meeting \"" + notification.title() + "\" undone");
+        publishNextMeeting();
     }
 
     private Known forget(String eventId) {

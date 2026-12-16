@@ -13,6 +13,7 @@ import ste.wakemeapp.auth.SignedInCalendarSource;
 import ste.wakemeapp.about.AboutDialog;
 import ste.wakemeapp.about.AppInfo;
 import ste.wakemeapp.calendar.CalendarAddress;
+import ste.wakemeapp.calendar.CalendarEvent;
 import ste.wakemeapp.calendar.CalendarPoller;
 import ste.wakemeapp.calendar.CalendarSource;
 import ste.wakemeapp.calendar.CsvCalendarSource;
@@ -37,6 +38,7 @@ import ste.wakemeapp.settings.SettingsDialog;
 import ste.wakemeapp.settings.SettingsListener;
 import ste.wakemeapp.settings.SoundChoice;
 import ste.wakemeapp.settings.StoredCalendar;
+import ste.wakemeapp.tray.NextMeeting;
 import ste.wakemeapp.tray.Tray;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -223,6 +225,7 @@ public class CLILauncher extends Application {
         stopPolling();
         if (tray != null) {
             tray.setLastUpdate(java.util.Optional.empty());   // the dialog cleared the stored time: it was of the old calendar
+            tray.setNextMeeting(java.util.Optional.empty());   // likewise the meeting
         }
         if (value == null) {
             if (tray != null) {
@@ -299,6 +302,16 @@ public class CLILauncher extends Application {
         Platform.runLater(() -> {
             if (tray != null) {
                 tray.setLastUpdate(java.util.Optional.of(now));
+            }
+        });
+    }
+
+    /** The next meeting changed (polling or dismissing thread): shows it in the tray. */
+    private void nextMeetingChanged(java.util.Optional<CalendarEvent> next) {
+        java.util.Optional<NextMeeting> shown = next.map(e -> new NextMeeting(e.title(), e.start()));
+        Platform.runLater(() -> {
+            if (tray != null) {
+                tray.setNextMeeting(shown);
             }
         });
     }
@@ -418,6 +431,7 @@ public class CLILauncher extends Application {
             parsedCommand.getPollInterval(), window(), Clock.systemDefaultZone(),
             new DismissedMeetings(DismissedMeetings.defaultFile()));
         poller.onSuccessfulPoll(this::calendarRead);
+        poller.onNextMeeting(this::nextMeetingChanged);
         poller.start();
         LOG.info(() -> "Polling " + calendarFile + " every " + parsedCommand.getPollInterval().toMinutes()
             + " min for meetings starting in the next " + window().toMinutes() + " min");
@@ -438,6 +452,7 @@ public class CLILauncher extends Application {
             parsedCommand.getPollInterval(), window(), Clock.systemDefaultZone(),
             new DismissedMeetings(DismissedMeetings.defaultFile()));
         poller.onSuccessfulPoll(this::calendarRead);
+        poller.onNextMeeting(this::nextMeetingChanged);
         poller.start();
         LOG.info(() -> "Polling the calendar feed on " + IcsAddress.hostOf(feed) + " every "
             + parsedCommand.getPollInterval().toMinutes() + " min for meetings starting in the next "
@@ -472,6 +487,7 @@ public class CLILauncher extends Application {
             parsedCommand.getPollInterval(), window(), Clock.systemDefaultZone(),
             new DismissedMeetings(DismissedMeetings.defaultFile()));
         poller.onSuccessfulPoll(this::calendarRead);
+        poller.onNextMeeting(this::nextMeetingChanged);
         poller.start();
         LOG.info(() -> "Polling " + address + " every " + parsedCommand.getPollInterval().toMinutes()
             + " min for meetings starting in the next " + window().toMinutes() + " min");
